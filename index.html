@@ -1,0 +1,121 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Familienkalender</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}*{box-sizing:border-box}
+body{margin:0;background:#15171c;color:#f2f3f5;font:16px system-ui,sans-serif}main{max-width:480px;margin:auto;padding:12px 12px 90px}
+button,input,select,textarea{font:inherit;color:inherit;background:#22252c;border:0;border-radius:10px;min-height:44px;padding:8px}button.on{background:#3d6fd1}
+input,select,textarea{width:100%;min-width:0}.g{display:flex;flex-wrap:wrap;gap:6px}.g>*{flex:1}
+.e{display:flex;gap:8px;width:100%;text-align:left;margin:6px 0;align-items:center}.e span{flex:1}small{color:#a9afba}
+.d{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:3px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:4px;background:#15171c;padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}nav button{flex:1;padding:4px;font-size:14px}
+.m{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.m button{padding:4px 0;min-height:52px}.m .d{width:6px;height:6px;margin:0 1px}
+.t{position:relative;border-top:1px solid #333}.t button{position:absolute;min-height:0;height:28px;padding:0;color:#111;font-size:12px}
+dialog{background:#15171c;color:inherit;border:1px solid #444;border-radius:16px;width:min(96vw,440px)}label{display:block;margin:8px 0 2px;color:#a9afba;font-size:14px}
+[data-id]{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.gb{display:block;width:100%;background:none;padding:3px 0;min-height:36px;text-align:left}.gb span{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gb i{display:block;height:9px;border-radius:5px}
+dialog{padding:10px;max-height:96dvh}dialog input,dialog select,dialog .g button{min-height:36px;padding:4px 6px;font-size:16px}dialog label{margin:5px 0 1px}dialog p{margin:2px 0;color:#ff9d96}
+#pp{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}#pp button{min-height:36px;padding:4px}#a{justify-self:center;width:75%;min-height:30px!important;font-size:14px}
+.two>div{flex:1;min-width:0}.col{display:grid;gap:6px;margin-top:8px}
+</style></head><body><main id="v"></main><nav id="n"></nav><dialog id="dl"></dialog>
+<script>
+let P={};
+const $=i=>document.getElementById(i),iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),D=s=>new Date(s+'T12:00'),add=(s,n)=>{const d=D(s);d.setDate(d.getDate()+n);return iso(d)};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),fmt=(s,o)=>D(s).toLocaleDateString('de-DE',o);
+let S={ev:[],ta:[],w:'list'},view='Tag',day=iso(new Date()),who=[];
+try{S=JSON.parse(localStorage.getItem('fk'))||S}catch(e){}
+S.base=S.base||{};P=S.P||{};
+const URL_='https://lqtpqalpccffwbyjlfoa.supabase.co',KEY='sb_publishable_Gpl0nilXh5JVMwt_hLm_7w_J-NkqEfH';
+let warn='',ses=null,busy=false,again=false;
+try{ses=JSON.parse(localStorage.getItem('fk-ses'))}catch(e){}
+const store=()=>{try{localStorage.setItem('fk',JSON.stringify(S))}catch(e){warn='Lokales Speichern nicht möglich.'}};
+const keep=()=>{try{localStorage.setItem('fk-ses',JSON.stringify(ses))}catch(e){}};
+const save=()=>{store();sync()};
+async function auth(type,body){const r=await fetch(URL_+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+if(!r.ok)throw r.status;const j=await r.json();ses={a:j.access_token,r:j.refresh_token,x:Date.now()+(j.expires_in-60)*1000};keep()}
+async function api(path,opt={}){if(Date.now()>ses.x){try{await auth('refresh_token',{refresh_token:ses.r})}catch(st){if(st==400||st==401){ses=null;keep();login()}throw st}}
+const r=await fetch(URL_+'/rest/v1/'+path,{...opt,headers:{apikey:KEY,Authorization:'Bearer '+ses.a,'Content-Type':'application/json',...opt.headers}});if(!r.ok)throw r.status;return r}
+const local=()=>{const m={};for(const k of ['ev','ta'])for(const o of S[k])m[o.id]={k,j:JSON.stringify(o)};return m};
+async function sync(){if(!ses)return;if(busy){again=true;return}if($('dl').open)return;busy=true;const before=warn;let changed=false;
+try{const L=local(),now=new Date().toISOString(),out=[];
+for(const id in L)if(!S.base[id]||S.base[id].j!==L[id].j)out.push({id,kind:L[id].k,data:JSON.parse(L[id].j),deleted:false,updated_at:now});
+for(const id in S.base)if(!L[id])out.push({id,kind:S.base[id].k,data:{},deleted:true,updated_at:now});
+if(out.length){await api('items?on_conflict=id',{method:'POST',headers:{Prefer:'resolution=merge-duplicates'},body:JSON.stringify(out)});S.base=L;store()}
+let rows=[],part;do{part=await(await api('items?select=id,kind,data,deleted&order=id&limit=1000&offset='+rows.length)).json();rows=rows.concat(part)}while(part.length==1000);
+if($('dl').open)return;
+const R={};let persons;for(const x of rows){if(x.kind=='config')persons=x.data;else if(!x.deleted)R[x.id]={k:x.kind,j:JSON.stringify(x.data)}}
+if(!persons){warn='Kein Zugriff auf die Familiendaten.';return}
+const N=local(),M={...R};for(const id in N)if(!S.base[id]||S.base[id].j!==N[id].j)M[id]=N[id];for(const id in S.base)if(!N[id])delete M[id];
+const old=JSON.stringify([P,S.ev,S.ta]);P=S.P=persons;S.ev=[];S.ta=[];for(const id in M)S[M[id].k].push(JSON.parse(M[id].j));S.base=R;store();warn='';changed=old!==JSON.stringify([P,S.ev,S.ta])}
+catch(e){warn='Gerade kein Abgleich, wird später nachgeholt.'}
+finally{busy=false;if(ses&&P.De&&(changed||before!==warn)&&!$('dl').open)draw();if(again){again=false;sync()}}}
+function login(msg){$('n').innerHTML='';$('v').innerHTML=`<h2>Familienkalender</h2><label>E-Mail</label><input id="em" type="email" autocomplete="username"><label>Passwort</label><input id="pw" type="password" autocomplete="current-password"><p id="lm">${msg||''}</p><button class="on" id="go" style="width:100%">Anmelden</button>`;
+$('go').onclick=async()=>{$('lm').textContent='Anmelden …';try{await auth('password',{email:$('em').value.trim(),password:$('pw').value})}catch(e){$('lm').textContent='Anmeldung fehlgeschlagen. Bitte E-Mail, Passwort und Internet prüfen.';return}
+$('lm').textContent='Daten werden geladen …';await sync();if(P.De)draw();else $('lm').textContent=warn}}
+function occurs(e,d){if(d<e.date||(e.rep&&e.until&&d>e.until)||(e.x||[]).includes(d))return false;const n=Math.round((D(d)-D(e.date))/864e5),a=D(e.date),b=D(d);
+return {'':n==0,d:true,w:n%7==0,z:n%14==0,m:a.getDate()==b.getDate(),y:a.getDate()==b.getDate()&&a.getMonth()==b.getMonth()}[e.rep]}
+const on=d=>S.ev.filter(e=>occurs(e,d)&&(!who.length||e.p.some(k=>who.includes(k)))).sort((a,b)=>(a.all?'':a.s).localeCompare(b.all?'':b.s));
+const isAll=p=>p[0]=='Al'||p.length>=5,who2=p=>isAll(p)?'Alle':p.map(k=>P[k][0]).join(', ');
+const dots=p=>(isAll(p)?['#fff']:p.map(k=>P[k][1])).map(c=>`<i class="d" style="background:${c}"></i>`).join('');
+const fill=p=>isAll(p)?'#fff':`linear-gradient(90deg,${p.map((k,i)=>`${P[k][1]} ${i/p.length*100}% ${(i+1)/p.length*100}%`).join()})`;
+const time=e=>e.all?'ganztägig':e.s+'–'+e.end;
+const row=(e,d)=>`<button class="e" data-id="${e.id}" data-d="${d}" onclick="edit('${e.id}','${d}')"><small>${time(e)}</small><span>${esc(e.t)}<br><small>${who2(e.p)}${e.ort?', '+esc(e.ort):''}</small></span>${dots(e.p)}</button>`;
+const list=d=>on(d).map(e=>row(e,d)).join('')||'<p><small>Keine Termine</small></p>';
+const task=t=>`<div class="e"><button aria-label="Erledigt" onclick="tick('${t.id}')">${t.done?'✓':'☐'}</button><button class="e" onclick="editTask('${t.id}')"><span>${esc(t.t)}<br><small>${t.date?fmt(t.date,{day:'numeric',month:'short'}):'ohne Datum'}</small></span>${dots([t.p])}</button></div>`;
+const head=(t,step)=>`<div class="g" style="align-items:center"><button style="flex:0 0 44px" aria-label="Zurück" onclick="move(-${step})">‹</button><strong style="text-align:center">${t}</strong><button style="flex:0 0 44px" aria-label="Weiter" onclick="move(${step})">›</button></div>`;
+function move(n){if(n==99||n==-99){const d=D(day);d.setDate(1);d.setMonth(d.getMonth()+Math.sign(n));day=iso(d)}else day=add(day,n);draw()}
+function draw(){let h=warn?`<p>${warn}</p>`:'';const today=iso(new Date());
+if(view!='Aufgaben')h+=`<div class="g" style="margin-bottom:8px"><button class="${who.length?'':'on'}" onclick="who=[];draw()">Alle</button>${Object.keys(P).map(k=>`<button class="${who.includes(k)?'on':''}" aria-pressed="${who.includes(k)}" onclick="who=who.includes('${k}')?who.filter(x=>x!='${k}'):[...who,'${k}'];draw()">${dots([k])}${P[k][0]}</button>`).join('')}</div>`;
+const mon=d=>add(d,-((D(d).getDay()+6)%7));
+if(view=='Tag'&&day!=today||view=='Woche'&&mon(day)!=mon(today)||view=='Monat'&&day.slice(0,7)!=today.slice(0,7))h+=`<button class="on" style="position:fixed;right:12px;bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:2;border-radius:22px;padding:8px 16px" onclick="day=iso(new Date());draw()">↩ Heute</button>`;
+if(view=='Tag'){h+=head(fmt(day,{weekday:'long',day:'numeric',month:'long'}),1)+list(day);const t=S.ta.filter(t=>!t.done&&t.date&&(t.date==day||(day==today&&t.date<today)));if(t.length)h+='<h3>Aufgaben</h3>'+t.map(task).join('')}
+if(view=='Woche'){const mo=add(day,-((D(day).getDay()+6)%7)),ds=[0,1,2,3,4,5,6].map(i=>add(mo,i));
+h+=head(fmt(mo,{day:'numeric',month:'short'})+' – '+fmt(ds[6],{day:'numeric',month:'short'}),7)+`<div class="g" style="margin:8px 0"><button class="${S.w=='list'?'on':''}" onclick="S.w='list';save();draw()">Liste</button><button class="${S.w=='list'?'':'on'}" onclick="S.w='g';save();draw()">Zeitstrahl</button></div>`;
+if(S.w=='list')h+=ds.map(d=>`<h4 style="margin:12px 0 0">${fmt(d,{weekday:'short',day:'numeric'})}</h4>`+list(d)).join('');
+else{const mins=t=>+t.slice(0,2)*60+ +t.slice(3),X=m=>m/1440*100,lab='width:44px;flex:none;position:sticky;left:0;z-index:1;background:#15171c';
+h+=`<div id="sc" style="overflow-x:auto"><div style="width:calc((100% - 44px)*1.7142857 + 44px)"><div style="display:flex"><span style="${lab}"></span><div style="flex:1;display:flex">${Array.from({length:12},(_,i)=>`<small style="flex:1">${i*2}</small>`).join('')}</div></div>`+ds.map(d=>`<div style="display:flex;border-top:1px solid #333;min-height:44px"><small style="${lab};padding-top:8px">${fmt(d,{weekday:'short',day:'numeric'})}</small><div style="flex:1;min-width:0;background:repeating-linear-gradient(90deg,#2d313a 0 1px,transparent 1px 8.3333%)">`+on(d).map(e=>{const a=e.all?360:mins(e.s),b=e.all?480:mins(e.end),l=Math.min(X(a),97.5),w=Math.max(X(b)-l,2.5);
+return `<button class="gb" data-id="${e.id}" data-d="${d}" onclick="edit('${e.id}','${d}')"><span style="padding-left:${l}%">${who2(e.p)} · ${esc(e.t)}${e.all?' · ganztägig':''}</span><i style="margin-left:${l}%;width:${w}%;background:${fill(e.p)}"></i></button>`}).join('')+'</div></div>').join('')+'</div></div>'}}
+if(view=='Monat'){const f=day.slice(0,8)+'01',start=add(f,-((D(f).getDay()+6)%7));h+=head(fmt(day,{month:'long',year:'numeric'}),99)+'<div class="m">'+['Mo','Di','Mi','Do','Fr','Sa','So'].map(x=>`<small style="text-align:center">${x}</small>`).join('');
+for(let i=0;i<42;i++){const d=add(start,i);h+=`<button class="${d==day?'on':''}" style="${d.slice(0,7)==day.slice(0,7)?'':'opacity:.4'}" onclick="day='${d}';draw()">${+d.slice(8)}<br>${dots([...new Set(on(d).flatMap(e=>e.p))])}</button>`}h+='</div>'+list(day)}
+if(view=='Aufgaben')h+='<h2>Aufgaben</h2>'+(S.ta.slice().sort((a,b)=>a.done-b.done||(a.date||'9').localeCompare(b.date||'9')).map(task).join('')||'<p><small>Noch keine Aufgaben. Tippe auf +.</small></p>');
+$('v').innerHTML=h;const sc=$('sc');if(sc)sc.scrollLeft=(sc.clientWidth-44)*6/14;$('n').innerHTML=['Tag','Woche','Monat','Aufgaben'].map(x=>`<button class="${x==view?'on':''}" onclick="view='${x}';${x=='Tag'?"day=iso(new Date());":''}draw()">${x}</button>`).join('')+`<button aria-label="Neu" style="background:#3d6fd1" onclick="${view=='Aufgaben'?'editTask()':'edit()'}">+</button>`}
+const opt=(o,v)=>Object.entries(o).map(([k,t])=>`<option value="${k}" ${k==v?'selected':''}>${t}</option>`).join('');
+const f=(l,c)=>`<label>${l}</label>${c}`,foot=(del)=>`<p id="err" role="alert"></p><div class="g"><button onclick="$('dl').close()">Abbrechen</button>${del}<button class="on" id="ok">Speichern</button></div>`;
+function arm(b,fn){if(b.dataset.a)fn();else{b.dataset.a=1;b.textContent='Wirklich?'}}
+function close(){save();$('dl').close();draw()}
+const R={'':'Nie',d:'Täglich',w:'Wöchentlich',z:'Alle 2 Wochen',m:'Monatlich',y:'Jährlich'};
+function edit(id,occ,series){const e=S.ev.find(x=>x.id==id)||{id:Date.now()+'',t:'',p:[],date:day,s:'09:00',end:'10:00',rep:'',rem:'',an:'niemand'};let p=[...e.p];
+const two=(a,b)=>`<div class="g two">${a}${b}</div>`,box=(l,c)=>`<div>${f(l,c)}</div>`;
+$('dl').innerHTML=`<input id="t" enterkeyhint="done" aria-label="Titel" placeholder="Titel" value="${esc(e.t)}"><label>Für wen?</label><div id="pp"></div>`
++two(box('Datum',`<input type="date" id="date" value="${e.date}">`),box('Ganztägig',`<select id="all">${opt({'':'Nein',1:'Ja'},e.all?1:'')}</select>`))
++two(box('Von',`<input type="time" id="s" value="${e.s}">`),box('Bis',`<input type="time" id="end" value="${e.end}">`))
++two(box('Wiederholen',`<select id="rep">${opt(R,series?'w':e.rep)}</select>`),box('Endet am (optional)',`<input type="date" id="until" value="${e.until||''}">`))
++two(box('Erinnerung',`<select id="rem">${opt({'':'Keine',0:'Startzeit',5:'5 Min.',15:'15 Min.',30:'30 Min.',60:'1 Std.',120:'2 Std.',1440:'1 Tag',2880:'2 Tage',10080:'7 Tage'},e.rem)}</select>`),box('Wer wird erinnert?',`<select id="an">${opt({niemand:'Niemand',De:P.De[0],To:P.To[0],beide:'Beide'},e.an)}</select>`))
++two(box('Ort',`<input id="ort" value="${esc(e.ort)}">`),box('Notiz',`<input id="note" value="${esc(e.note)}">`))+`<div style="position:sticky;bottom:-10px;background:#15171c;padding:8px 0 10px"><p id="err" role="alert"></p><div class="g"><button style="background:#ffa39e;color:#15171c" onclick="$('dl').close()">Abbrechen</button><button style="background:#a8e6a1;color:#15171c" id="ok">Speichern</button></div></div>`;
+const chips=()=>{$('pp').innerHTML=['De','To','El','Di','Ja'].map(k=>`<button data-k="${k}" class="${p.includes(k)?'on':''}">${dots([k])}${P[k][0]}</button>`).join('')+`<button id="a" class="${p.length==5?'on':''}">${dots(['Al'])}Alle</button>`;$('a').onclick=()=>{p=p.length==5?[]:Object.keys(P);chips()};$('pp').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;p=p.includes(k)?p.filter(x=>x!=k):[...p,k];chips()})};chips();
+$('ok').onclick=()=>{const n={...e,p};for(const k of ['t','date','s','end','rep','until','rem','an','ort','note'])n[k]=$(k).value.trim();n.all=!!$('all').value;if(!n.rep)n.until='';
+if(!n.t||!p.length||!n.date)return $('err').textContent='Bitte Titel, Person und Datum angeben.';if(!n.all&&!(n.s&&n.end>n.s))return $('err').textContent='Das Ende muss nach dem Beginn liegen.';if(n.until&&n.until<n.date)return $('err').textContent='Das Serienende liegt vor dem Beginn.';
+S.ev=S.ev.filter(x=>x.id!=n.id).concat(n);day=id&&n.rep?day:n.date;close()};
+if(id){$('t').readOnly=true;$('dl').showModal();$('t').blur();$('t').readOnly=false}else{$('dl').showModal();$('t').focus()}}
+function menu(id,d){const e=S.ev.find(x=>x.id==id);if(!e)return;
+$('dl').innerHTML=`<strong>${esc(e.t)}</strong><label>Zieldatum für Kopieren/Verschieben</label><input type="date" id="to" value="${d}"><div class="col"><button id="cp">Kopieren</button><button id="mv">Verschieben</button>${e.rep?'<button id="one">Nur diesen Tag löschen</button>':'<button id="se">In Terminserie umwandeln</button>'}<button id="del">${e.rep?'Ganze Serie löschen':'Löschen'}</button><button onclick="$('dl').close()">Abbrechen</button></div>`;
+const single=()=>({...e,id:Date.now()+'',date:$('to').value,rep:'',until:'',x:[]}),skip=()=>{e.x=[...(e.x||[]),d]};
+$('cp').onclick=()=>{if($('to').value){S.ev.push(single());day=$('to').value;close()}};
+$('mv').onclick=()=>{const to=$('to').value;if(!to)return;if(e.rep){S.ev.push(single());skip()}else e.date=to;day=to;close()};
+if(e.rep)$('one').onclick=function(){arm(this,()=>{skip();close()})};else $('se').onclick=()=>{$('dl').close();edit(id,d,true)};
+$('del').onclick=function(){arm(this,()=>{S.ev=S.ev.filter(x=>x.id!=id);close()})};$('dl').showModal()}
+let timer,held=false,px,py;const stop=()=>clearTimeout(timer);
+addEventListener('pointerdown',ev=>{stop();held=false;const b=ev.target.closest('[data-id]');if(!b)return;px=ev.clientX;py=ev.clientY;timer=setTimeout(()=>{held=true;menu(b.dataset.id,b.dataset.d)},500)});
+addEventListener('pointermove',ev=>{if(Math.hypot(ev.clientX-px,ev.clientY-py)>10)stop()});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+addEventListener('click',ev=>{if(held){held=false;ev.preventDefault();ev.stopPropagation()}},true);
+addEventListener('keydown',ev=>{if(ev.key=='Enter'&&!ev.isComposing&&ev.target.matches('#dl input')){ev.preventDefault();ev.target.blur()}});
+addEventListener('contextmenu',ev=>{if(ev.target.closest('[data-id]'))ev.preventDefault()});
+function editTask(id){const t=S.ta.find(x=>x.id==id)||{id:Date.now()+'',t:'',p:'De',date:day};
+$('dl').innerHTML=f('Aufgabe',`<input id="t" value="${esc(t.t)}">`)+f('Wer?',`<select id="p">${opt({...Object.fromEntries(Object.entries(P).map(([k,v])=>[k,v[0]])),Al:'Alle'},t.p)}</select>`)+f('Datum (optional)',`<input type="date" id="date" value="${t.date}">`)+foot(id?'<button id="del">Löschen</button>':'');
+$('ok').onclick=()=>{const n={...t,t:$('t').value.trim(),p:$('p').value,date:$('date').value};if(!n.t)return $('err').textContent='Bitte eine Aufgabe eingeben.';S.ta=S.ta.filter(x=>x.id!=n.id).concat(n);close()};
+if(id)$('del').onclick=function(){arm(this,()=>{S.ta=S.ta.filter(x=>x.id!=id);close()})};$('dl').showModal()}
+function tick(id){const t=S.ta.find(x=>x.id==id);t.done=!t.done;save();draw()}
+addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});setInterval(()=>{if(!document.hidden)sync()},30000);
+$('dl').addEventListener('close',()=>setTimeout(sync,0));
+if(ses&&P.De){draw();sync()}else if(ses){sync().then(()=>{if(!P.De)login(warn)})}else login();
+</script></body></html>
