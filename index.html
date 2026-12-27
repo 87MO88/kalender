@@ -91,35 +91,17 @@ function close(){save();$('dl').close();draw()}
 const R={'':'Nie',d:'Täglich',w:'Wöchentlich',z:'Alle 2 Wochen',m:'Monatlich',y:'Jährlich'};
 function edit(id,occ,series){const e=S.ev.find(x=>x.id==id)||{id:Date.now()+'',t:'',p:[],date:day,s:'09:00',end:'10:00',rep:'',rem:'',an:'niemand'};let p=[...e.p];
 const two=(a,b)=>`<div class="g two">${a}${b}</div>`,box=(l,c)=>`<div>${f(l,c)}</div>`;
-$('dl').innerHTML=(id?'':`<label style="position:relative;display:block;text-align:center;border:2px dashed #4c8dff;border-radius:10px;padding:8px;margin:0 0 6px">Aus Foto ausfüllen<input id="ph" type="file" accept="image/*" style="position:absolute;inset:0;opacity:0"></label>`)+`<input id="t" enterkeyhint="done" aria-label="Titel" placeholder="Titel" value="${esc(e.t)}"><label>Für wen?</label><div id="pp"></div>`
+$('dl').innerHTML=`<input id="t" enterkeyhint="done" aria-label="Titel" placeholder="Titel" value="${esc(e.t)}"><label>Für wen?</label><div id="pp"></div>`
 +two(box('Datum',`<input type="date" id="date" value="${e.date}">`),box('Ganztägig',`<select id="all">${opt({'':'Nein',1:'Ja'},e.all?1:'')}</select>`))
 +two(box('Von',`<input type="time" id="s" value="${e.s}">`),box('Bis',`<input type="time" id="end" value="${e.end}">`))
 +two(box('Wiederholen',`<select id="rep">${opt(R,series?'w':e.rep)}</select>`),box('Endet am (optional)',`<input type="date" id="until" value="${e.until||''}">`))
 +two(box('Erinnerung',`<select id="rem">${opt({'':'Keine',0:'Startzeit',5:'5 Min.',15:'15 Min.',30:'30 Min.',60:'1 Std.',120:'2 Std.',1440:'1 Tag',2880:'2 Tage',10080:'7 Tage'},e.rem)}</select>`),box('Wer wird erinnert?',`<select id="an">${opt({niemand:'Niemand',De:P.De[0],To:P.To[0],beide:'Beide'},e.an)}</select>`))
 +two(box('Ort',`<input id="ort" value="${esc(e.ort)}">`),box('Notiz',`<input id="note" value="${esc(e.note)}">`))+`<div style="position:sticky;bottom:-10px;background:#15171c;padding:8px 0 10px"><p id="err" role="alert"></p><div class="g"><button style="background:#ffa39e;color:#15171c" onclick="$('dl').close()">Abbrechen</button><button style="background:#a8e6a1;color:#15171c" id="ok">Speichern</button></div></div>`;
 const chips=()=>{$('pp').innerHTML=['De','To','El','Di','Ja'].map(k=>`<button data-k="${k}" class="${p.includes(k)?'on':''}">${dots([k])}${P[k][0]}</button>`).join('')+`<button id="a" class="${p.length==5?'on':''}">${dots(['Al'])}Alle</button>`;$('a').onclick=()=>{p=p.length==5?[]:Object.keys(P);chips()};$('pp').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;p=p.includes(k)?p.filter(x=>x!=k):[...p,k];chips()})};chips();
-if(!id)$('ph').onchange=ev=>fromPhoto(ev.target.files[0]);
 $('ok').onclick=()=>{const n={...e,p};for(const k of ['t','date','s','end','rep','until','rem','an','ort','note'])n[k]=$(k).value.trim();n.all=!!$('all').value;if(!n.rep)n.until='';
 if(!n.t||!p.length||!n.date)return $('err').textContent='Bitte Titel, Person und Datum angeben.';if(!n.all&&!(n.s&&n.end>n.s))return $('err').textContent='Das Ende muss nach dem Beginn liegen.';if(n.until&&n.until<n.date)return $('err').textContent='Das Serienende liegt vor dem Beginn.';
 S.ev=S.ev.filter(x=>x.id!=n.id).concat(n);day=id&&n.rep?day:n.date;close()};
 if(id){$('t').readOnly=true;$('dl').showModal();$('t').blur();$('t').readOnly=false}else{$('dl').showModal();$('t').focus()}}
-function readSlip(txt,today){
-const M=['jan','feb','m[aä]r','apr','mai','jun','jul','aug','sep','okt','nov','dez'],dates=[];
-const re=new RegExp('\\b(\\d{1,2})\\s*\\.\\s*(?:(\\d{1,2})\\s*\\.|('+M.join('|')+')[a-zä]*\\.?)(\\d{4}|\\d{2}|\\s+20\\d{2})?(?!\\d|:)','gi');
-const rest=txt.replace(re,(all,d,m,name,y)=>{const mo=m?+m:M.findIndex(x=>new RegExp('^'+x,'i').test(name))+1;
-let yr=y?(y.trim().length==2?2000+ +y:+y):+today.slice(0,4);const f=()=>yr+'-'+String(mo).padStart(2,'0')+'-'+String(+d).padStart(2,'0');
-if(!y&&f()<today)yr++;if(mo>=1&&mo<=12&&+d>=1&&+d<=31){dates.push(f());return ' '}return all});
-const t=rest.match(/\b([01]?\d|2[0-3])\s*:\s*([0-5]\d)\b/)||rest.match(/\b([01]?\d|2[0-3])(?:[.\s]([0-5]\d))?\s*Uhr/i);
-const line=txt.split('\n').map(x=>x.trim()).find(x=>/praxis|dr\.|zahn|arzt|ärzt|therap|klinik|friseur/i.test(x));
-return {date:dates.find(x=>x>=today),time:t?t[1].padStart(2,'0')+':'+(t[2]||'00'):'',title:line?line.slice(0,60):''}}
-
-let ocr;
-async function fromPhoto(file){if(!file)return;const field=$('t'),m=t=>{if(field.isConnected)$('err').textContent=t};m('Foto wird gelesen … beim ersten Mal dauert es länger.');
-try{if(!window.Tesseract)await new Promise((ok,no)=>{const x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';x.onload=ok;x.onerror=()=>{x.remove();no()};document.head.append(x)});
-const img=new Image(),url=URL.createObjectURL(file);img.src=url;await img.decode();const k=Math.min(1,2000/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);
-ocr=ocr||await Tesseract.createWorker('deu');const r=readSlip((await ocr.recognize(c)).data.text,iso(new Date()));if(!field.isConnected)return;
-if(r.date)$('date').value=r.date;if(r.time){$('s').value=r.time;const h=+r.time.slice(0,2);$('end').value=h<23?String(h+1).padStart(2,'0')+r.time.slice(2):'23:59'}if(r.title&&!field.value)field.value=r.title;
-m(r.date&&r.time?'Bitte Datum, Uhrzeit und Titel prüfen.':'Nicht alles erkannt. Bitte Datum und Uhrzeit prüfen.')}catch(e){m('Foto konnte nicht gelesen werden. Bitte Internet prüfen oder ein anderes Foto wählen.')}}
 function backupMenu(){$('dl').innerHTML=`<strong>Backup</strong><p id="bm" role="status"></p><div class="col"><button id="bs">Jetzt sichern</button><label style="position:relative;display:block;text-align:center;background:#22252c;border-radius:10px;padding:8px;margin:0">Wiederherstellen<input id="br" type="file" accept=".txt" style="position:absolute;inset:0;opacity:0"></label><button onclick="$('dl').close()">Schließen</button></div>`;
 $('bs').onclick=async()=>{const file=new File([JSON.stringify({app:'fk',ev:S.ev,ta:S.ta})],`kalender-backup-${iso(new Date())}.txt`,{type:'text/plain'});
 try{if(navigator.canShare&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});else{const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click()}S.bk=Date.now();store();$('dl').close();draw()}catch(e){if(e.name!='AbortError')$('bm').textContent='Sichern hat nicht geklappt.'}};
