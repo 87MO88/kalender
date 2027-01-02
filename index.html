@@ -17,6 +17,7 @@ dialog{background:#15171c;color:inherit;border:1px solid #444;border-radius:16px
 dialog{padding:10px;max-height:96dvh}dialog input,dialog select,dialog .g button{min-height:36px;padding:4px 6px;font-size:16px}dialog label{margin:5px 0 1px}dialog p{margin:2px 0;color:#ff9d96}
 #pp{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}#pp button{min-height:36px;padding:4px}#a{justify-self:center;width:75%;min-height:30px!important;font-size:14px}
 .two>div{flex:1;min-width:0}.col{display:grid;gap:6px;margin-top:8px}
+.grow{display:block;resize:none;overflow:hidden;height:36px;min-height:36px;padding:6px 8px;line-height:1.4;font-size:16px}
 </style></head><body><main id="v"></main><nav id="n"></nav><dialog id="dl"></dialog>
 <script>
 let P={};
@@ -96,9 +97,10 @@ $('dl').innerHTML=`<input id="t" enterkeyhint="done" aria-label="Titel" placehol
 +two(box('Von',`<input type="time" id="s" value="${e.s}">`),box('Bis',`<input type="time" id="end" value="${e.end}">`))
 +two(box('Wiederholen',`<select id="rep">${opt(R,series?'w':e.rep)}</select>`),box('Endet am (optional)',`<input type="date" id="until" value="${e.until||''}">`))
 +two(box('Erinnerung',`<select id="rem">${opt({'':'Keine',0:'Startzeit',5:'5 Min.',15:'15 Min.',30:'30 Min.',60:'1 Std.',120:'2 Std.',1440:'1 Tag',2880:'2 Tage',10080:'7 Tage'},e.rem)}</select>`),box('Wer wird erinnert?',`<select id="an">${opt({niemand:'Niemand',De:P.De[0],To:P.To[0],beide:'Beide'},e.an)}</select>`))
-+two(box('Ort',`<input id="ort" value="${esc(e.ort)}">`),box('Notiz',`<input id="note" value="${esc(e.note)}">`))+`<div style="position:sticky;bottom:-10px;background:#15171c;padding:8px 0 10px"><p id="err" role="alert"></p><div class="g"><button style="background:#ffa39e;color:#15171c" onclick="$('dl').close()">Abbrechen</button><button style="background:#a8e6a1;color:#15171c" id="ok">Speichern</button></div></div>`;
++f('Ort',`<textarea id="ort" class="grow" rows="1" enterkeyhint="done">${esc(e.ort)}</textarea>`)+f('Notiz',`<textarea id="note" class="grow" rows="1" enterkeyhint="done">${esc(e.note)}</textarea>`)+`<div style="position:sticky;bottom:-10px;background:#15171c;padding:8px 0 10px"><p id="err" role="alert"></p><div class="g"><button style="background:#ffa39e;color:#15171c" onclick="$('dl').close()">Abbrechen</button><button style="background:#a8e6a1;color:#15171c" id="ok">Speichern</button></div></div>`;
 const chips=()=>{$('pp').innerHTML=['De','To','El','Di','Ja'].map(k=>`<button data-k="${k}" class="${p.includes(k)?'on':''}">${dots([k])}${P[k][0]}</button>`).join('')+`<button id="a" class="${p.length==5?'on':''}">${dots(['Al'])}Alle</button>`;$('a').onclick=()=>{p=p.length==5?[]:Object.keys(P);chips()};$('pp').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;p=p.includes(k)?p.filter(x=>x!=k):[...p,k];chips()})};chips();
 const wd=()=>{$('wd').textContent=$('date').value?fmt($('date').value,{weekday:'short'})+',':''};$('date').oninput=$('date').onchange=wd;wd();
+for(const x of $('dl').querySelectorAll('.grow')){const g=()=>{x.style.height='auto';x.style.height=x.scrollHeight+'px'};x.onfocus=x.oninput=g;x.onblur=()=>{x.style.height='';x.scrollTop=0}}
 $('ok').onclick=()=>{const n={...e,p};for(const k of ['t','date','s','end','rep','until','rem','an','ort','note'])n[k]=$(k).value.trim();n.all=!!$('all').value;if(!n.rep)n.until='';
 if(!n.t||!p.length||!n.date)return $('err').textContent='Bitte Titel, Person und Datum angeben.';if(!n.all&&!(n.s&&n.end>n.s))return $('err').textContent='Das Ende muss nach dem Beginn liegen.';if(n.until&&n.until<n.date)return $('err').textContent='Das Serienende liegt vor dem Beginn.';
 S.ev=S.ev.filter(x=>x.id!=n.id).concat(n);day=id&&n.rep?day:n.date;close()};
@@ -120,7 +122,7 @@ let timer,held=false,px,py;const stop=()=>clearTimeout(timer);
 addEventListener('pointerdown',ev=>{stop();held=false;const b=ev.target.closest('[data-id]');if(!b)return;px=ev.clientX;py=ev.clientY;timer=setTimeout(()=>{held=true;menu(b.dataset.id,b.dataset.d)},500)});
 addEventListener('pointermove',ev=>{if(Math.hypot(ev.clientX-px,ev.clientY-py)>10)stop()});addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
 addEventListener('click',ev=>{if(held){held=false;ev.preventDefault();ev.stopPropagation()}},true);
-addEventListener('keydown',ev=>{if(ev.key=='Enter'&&!ev.isComposing&&ev.target.matches('#dl input')){ev.preventDefault();ev.target.blur()}});
+addEventListener('keydown',ev=>{if(ev.key=='Enter'&&!ev.isComposing&&ev.target.matches('#dl input,#dl textarea.grow')){ev.preventDefault();ev.target.blur()}});
 addEventListener('contextmenu',ev=>{if(ev.target.closest('[data-id]'))ev.preventDefault()});
 function editTask(id){const t=S.ta.find(x=>x.id==id)||{id:Date.now()+'',t:'',p:'De',date:day};
 $('dl').innerHTML=f('Aufgabe',`<input id="t" value="${esc(t.t)}">`)+f('Wer?',`<select id="p">${opt({...Object.fromEntries(Object.entries(P).map(([k,v])=>[k,v[0]])),Al:'Alle'},t.p)}</select>`)+f('Datum (optional)',`<input type="date" id="date" value="${t.date}">`)+foot(id?'<button id="del">Löschen</button>':'');
